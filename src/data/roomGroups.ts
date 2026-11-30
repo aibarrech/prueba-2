@@ -228,7 +228,9 @@ export interface DayTimetableResponse {
   lastImportTimestamp: number | null;
   syncedRooms: number;
   totalRooms: number;
+  failedRooms?: number;
   cached: boolean;
+  staleFallback?: boolean;
   weekSummary: WeekDaySummary[];
   grids: GridDaySchedule[];
 }

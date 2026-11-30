@@ -123,6 +123,7 @@ export default function App() {
   );
 
   const abortRef = useRef<AbortController | null>(null);
+  const lastSyncMsRef = useRef<number>(0);
 
   useEffect(() => {
     try {
@@ -165,11 +166,18 @@ export default function App() {
 
     try {
       const qs = new URLSearchParams({ date: dateIso });
-      if (force) qs.set('refresh', '1');
+      if (force) {
+        qs.set('refresh', '1');
+        qs.set('_t', String(Date.now()));
+      }
       const res = await fetch(`/api/timetable?${qs.toString()}`, {
         signal: controller.signal,
         cache: 'no-store',
       });
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.includes('json')) {
+        throw new Error(`Respuesta inesperada del servidor (HTTP ${res.status}).`);
+      }
       const data = (await res.json()) as DayTimetableResponse & {
         error?: string;
       };
@@ -177,6 +185,7 @@ export default function App() {
         throw new Error(data.error || `Error HTTP ${res.status}`);
       }
       setTimetable(data);
+      lastSyncMsRef.current = Date.now();
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setErrorMsg(
@@ -202,6 +211,26 @@ export default function App() {
     }, AUTO_REFRESH_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [autoRefresh, selectedDate, fetchTimetable]);
+
+  // Auto-recover whenever user returns to an idle tab or regains network connection
+  useEffect(() => {
+    if (!autoRefresh) return;
+
+    const triggerIfStale = () => {
+      if (document.visibilityState === 'hidden') return;
+      const elapsed = Date.now() - lastSyncMsRef.current;
+      if (elapsed >= AUTO_REFRESH_INTERVAL_MS || errorMsg || timetable?.staleFallback) {
+        fetchTimetable(selectedDate, true);
+      }
+    };
+
+    window.addEventListener('online', triggerIfStale);
+    document.addEventListener('visibilitychange', triggerIfStale);
+    return () => {
+      window.removeEventListener('online', triggerIfStale);
+      document.removeEventListener('visibilitychange', triggerIfStale);
+    };
+  }, [autoRefresh, selectedDate, fetchTimetable, errorMsg, timetable?.staleFallback]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -752,10 +781,17 @@ export default function App() {
                       <span className="text-white/30" aria-hidden="true">
                         ·
                       </span>
-                      <span className="inline-flex items-center gap-1 text-emerald-300 font-mono">
+                      <span
+                        className={`inline-flex items-center gap-1 font-mono ${
+                          timetable.staleFallback
+                            ? 'text-amber-300'
+                            : 'text-emerald-300'
+                        }`}
+                      >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         {timetable.syncedRooms}/{timetable.totalRooms} WebUntis{' '}
                         {formatSyncTime(timetable.lastUpdated)}
+                        {timetable.staleFallback ? ' (copia de respaldo)' : ''}
                       </span>
                     </>
                   )}
