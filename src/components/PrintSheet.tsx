@@ -16,15 +16,6 @@ interface PrintSheetProps {
   teacherQuery: string;
 }
 
-interface UniqueRoomBlock {
-  startLabel: string;
-  endLabel: string;
-  subject: string;
-  teacher: string;
-  group: string;
-  lessonType: string;
-}
-
 function detailMatchesTeacher(
   detail: PeriodDetail,
   normalizedTeacher: string
@@ -51,33 +42,18 @@ function detailMatchesSubject(
   );
 }
 
-function extractRoomDailyBlocks(room: RoomDaySchedule): UniqueRoomBlock[] {
-  const seen = new Map<string, UniqueRoomBlock>();
-  for (const d of room.periods) {
-    const key = `${d.blockStartLabel}|${d.blockEndLabel}|${d.subject}|${d.teacher}|${d.group}`;
-    if (!seen.has(key)) {
-      seen.set(key, {
-        startLabel: d.blockStartLabel,
-        endLabel: d.blockEndLabel,
-        subject: d.subject,
-        teacher: d.teacher || d.reservedBy || '—',
-        group: d.group,
-        lessonType: d.lessonType,
-      });
-    }
-  }
-  return Array.from(seen.values()).sort((a, b) =>
-    a.startLabel.localeCompare(b.startLabel)
-  );
+interface PrintDocumentContentProps extends PrintSheetProps {
+  isPreview?: boolean;
 }
 
-export function PrintSheet({
+export function PrintDocumentContent({
   config,
   grids,
   dateIso,
   subjectQuery,
   teacherQuery,
-}: PrintSheetProps) {
+  isPreview = false,
+}: PrintDocumentContentProps) {
   if (!config) return null;
 
   const dateHeader = formatWebUntisDayHeader(dateIso);
@@ -105,118 +81,167 @@ export function PrintSheet({
   if (config.mode === 'buildings') {
     const targetGrids = grids.filter((g) => config.gridIds.includes(g.id));
 
-    return (
-      <div className="print-sheet-root hidden">
-        {targetGrids.map((grid, idx) => {
-          const isLast = idx === targetGrids.length - 1;
-          return (
-            <section
-              key={grid.id}
-              data-grid-id={grid.id}
-              className={`print-sheet-section ${
-                config.pageBreak && !isLast ? 'print-page-break' : 'mb-6'
-              }`}
-            >
-              <div className="mb-2 pb-1.5 border-b border-slate-400 flex items-baseline justify-between gap-4">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">
-                    {SCHOOL_INFO.university} · {SCHOOL_INFO.name} (Centro{' '}
-                    {SCHOOL_INFO.centerCode}) — {grid.title}
-                  </h2>
-                  <p className="text-[10px] text-slate-600">
-                    {grid.subtitle} · {grid.rooms.length}{' '}
-                    {grid.isSpecial ? 'espacios' : 'aulas'} · Fuente:
-                    ehu.webuntis.com
-                  </p>
-                </div>
-                <div className="text-right font-mono tabular-nums text-xs font-semibold text-slate-900">
+    if (targetGrids.length === 0) return null;
+
+    const renderGridSection = (grid: GridDaySchedule, idx: number) => {
+      const isLast = idx === targetGrids.length - 1;
+      return (
+        <section
+          key={grid.id}
+          data-grid-id={grid.id}
+          className={`print-sheet-section ${
+            !isPreview && config.pageBreak && !isLast
+              ? 'print-page-break'
+              : !isLast
+                ? 'mb-7'
+                : ''
+          }`}
+        >
+          <div className="mb-2 pb-1.5 border-b border-slate-400 flex items-baseline justify-between gap-4">
+            <div>
+              <h2 className="print-sheet-title font-bold text-slate-900">
+                {SCHOOL_INFO.university} · {SCHOOL_INFO.name} (Centro{' '}
+                {SCHOOL_INFO.centerCode}) — {grid.title}
+              </h2>
+              <p className="print-sheet-subtitle text-slate-600">
+                {grid.subtitle} · {grid.rooms.length}{' '}
+                {grid.isSpecial ? 'espacios' : 'aulas'} · Fuente:
+                ehu.webuntis.com
+              </p>
+            </div>
+            <div className="print-sheet-title text-right tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+              {dateHeader}
+            </div>
+          </div>
+
+          <table className="timetable-table w-full border-collapse table-fixed">
+            <thead>
+              <tr className="bg-slate-50">
+                <th
+                  rowSpan={2}
+                  className={`timetable-room-col text-left font-semibold text-slate-700 ${
+                    grid.isSpecial ? 'timetable-room-col-wide' : ''
+                  }`}
+                >
+                  {grid.isSpecial ? 'Espacios' : 'Aulas'}
+                </th>
+                <th
+                  colSpan={TIME_SLOTS.length}
+                  className="text-center font-semibold text-slate-700 tabular-nums"
+                >
                   {dateHeader}
-                </div>
-              </div>
-
-              <table className="timetable-table w-full border-collapse table-fixed">
-                <thead>
-                  <tr className="bg-slate-50">
-                    <th
-                      rowSpan={2}
-                      className={`timetable-room-col text-left font-semibold text-slate-700 ${
-                        grid.isSpecial ? 'timetable-room-col-wide' : ''
-                      }`}
-                    >
-                      {grid.isSpecial ? 'Espacios' : 'Aulas'}
-                    </th>
-                    <th
-                      colSpan={TIME_SLOTS.length}
-                      className="text-center font-semibold text-slate-700 font-mono tabular-nums"
-                    >
-                      {dateHeader}
-                    </th>
-                  </tr>
-                  <tr className="bg-slate-50">
-                    {TIME_SLOTS.map((slot) => (
-                      <th
-                        key={slot.index}
-                        className="text-center font-mono tabular-nums leading-[1.15]"
-                      >
-                        <span className="block">{slot.hour}</span>
-                        <span className="block">{slot.minute}</span>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {grid.rooms.map((room) => (
-                    <tr key={`${grid.id}-${room.name}`}>
-                      <th
-                        scope="row"
-                        className={`timetable-room-col text-left font-mono tabular-nums font-medium text-slate-800 whitespace-nowrap ${
-                          grid.isSpecial ? 'timetable-room-col-wide' : ''
-                        }`}
-                      >
-                        {room.name}
-                      </th>
-                      {TIME_SLOTS.map((slot) => (
-                        <td
-                          key={slot.index}
-                          className={`h-[18px] ${renderSlotClass(room, slot.index)}`}
-                        />
-                      ))}
-                    </tr>
+                </th>
+              </tr>
+              <tr className="bg-slate-50">
+                {TIME_SLOTS.map((slot) => (
+                  <th
+                    key={slot.index}
+                    className="text-center tabular-nums leading-[1.15]"
+                  >
+                    <span className="block">{slot.hour}</span>
+                    <span className="block">{slot.minute}</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {grid.rooms.map((room) => (
+                <tr key={`${grid.id}-${room.name}`}>
+                  <th
+                    scope="row"
+                    className={`timetable-room-col text-left tabular-nums font-medium text-slate-800 whitespace-nowrap ${
+                      grid.isSpecial ? 'timetable-room-col-wide' : ''
+                    }`}
+                  >
+                    {room.name}
+                  </th>
+                  {TIME_SLOTS.map((slot) => (
+                    <td
+                      key={slot.index}
+                      className={`print-slot-cell ${renderSlotClass(
+                        room,
+                        slot.index
+                      )}`}
+                    />
                   ))}
-                </tbody>
-              </table>
+                </tr>
+              ))}
+            </tbody>
+          </table>
 
-              <div className="mt-1.5 flex items-center justify-between text-[9px] text-slate-600">
-                <div className="flex items-center gap-4">
-                  {normalizedSubject && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="inline-block w-3 h-2.5 border border-emerald-700 timetable-slot-subject-match" />
-                      Asignatura: {subjectQuery}
-                    </span>
-                  )}
-                  {normalizedTeacher && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="inline-block w-3 h-2.5 border border-blue-700 timetable-slot-teacher-match" />
-                      Profesorado: {teacherQuery}
-                    </span>
-                  )}
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block w-3 h-2.5 border border-red-700 timetable-slot-occupied" />
-                    Franja ocupada
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block w-3 h-2.5 bg-white border border-slate-400" />
-                    Franja libre
-                  </span>
-                </div>
-                <span className="font-mono tabular-nums">
-                  Horario 08:00–21:00 · Centro {SCHOOL_INFO.centerCode}
+          <div className="print-sheet-subtitle mt-2 flex items-center justify-between text-slate-600">
+            <div className="flex items-center gap-4">
+              {normalizedSubject && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block w-3.5 h-3 border border-emerald-700 timetable-slot-subject-match" />
+                  Asignatura: {subjectQuery}
                 </span>
+              )}
+              {normalizedTeacher && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block w-3.5 h-3 border border-blue-700 timetable-slot-teacher-match" />
+                  Profesorado: {teacherQuery}
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block w-3.5 h-3 border border-red-700 timetable-slot-occupied" />
+                Franja ocupada
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block w-3.5 h-3 bg-white border border-slate-400" />
+                Franja libre
+              </span>
+            </div>
+            <span className="tabular-nums">
+              Horario 08:00–21:00 · Centro {SCHOOL_INFO.centerCode}
+            </span>
+          </div>
+        </section>
+      );
+    };
+
+    if (isPreview) {
+      if (config.pageBreak) {
+        return (
+          <div className="space-y-6">
+            {targetGrids.map((grid, idx) => (
+              <div key={grid.id} className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 px-1 tabular-nums">
+                  <span>
+                    Página {idx + 1} de {targetGrids.length} · {grid.title}
+                  </span>
+                  <span>A4 horizontal</span>
+                </div>
+                <div className="print-preview-paper">
+                  {renderGridSection(grid, idx)}
+                </div>
               </div>
-            </section>
-          );
-        })}
-      </div>
+            ))}
+          </div>
+        );
+      }
+
+      return (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 px-1 tabular-nums">
+            <span>
+              Vista continua · {targetGrids.length}{' '}
+              {targetGrids.length === 1 ? 'bloque' : 'bloques'} sin salto de
+              página
+            </span>
+            <span>A4 horizontal</span>
+          </div>
+          <div className="print-preview-paper">
+            {targetGrids.map((grid, idx) => renderGridSection(grid, idx))}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <>
+        {targetGrids.map((grid, idx) => renderGridSection(grid, idx))}
+      </>
     );
   }
 
@@ -236,6 +261,8 @@ export function PrintSheet({
     }
   }
 
+  if (selectedEntries.length === 0) return null;
+
   const totalOccupiedSlots = selectedEntries.reduce(
     (acc, item) => acc + item.room.occupiedSlotsCount,
     0
@@ -246,192 +273,143 @@ export function PrintSheet({
       ? Math.round((totalOccupiedSlots / totalPossibleSlots) * 100)
       : 0;
 
-  return (
-    <div className="print-sheet-root hidden">
-      <section className="print-sheet-section">
-        <div className="mb-2.5 pb-1.5 border-b border-slate-400 flex items-baseline justify-between gap-4">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900">
-              {SCHOOL_INFO.university} · {SCHOOL_INFO.name} (Centro{' '}
-              {SCHOOL_INFO.centerCode}) — Sumario de Aulas Seleccionadas
-            </h2>
-            <p className="text-[10px] text-slate-600">
-              {selectedEntries.length}{' '}
-              {selectedEntries.length === 1
-                ? 'aula seleccionada'
-                : 'aulas seleccionadas'}{' '}
-              · {totalOccupiedSlots} franjas ocupadas ({avgPct}% ocupación media) ·
-              Fuente: ehu.webuntis.com
-            </p>
-          </div>
-          <div className="text-right font-mono tabular-nums text-xs font-semibold text-slate-900">
-            {dateHeader}
-          </div>
+  const summarySection = (
+    <section className="print-sheet-section">
+      <div className="mb-2.5 pb-1.5 border-b border-slate-400 flex items-baseline justify-between gap-4">
+        <div>
+          <h2 className="print-sheet-title font-bold text-slate-900">
+            {SCHOOL_INFO.university} · {SCHOOL_INFO.name} (Centro{' '}
+            {SCHOOL_INFO.centerCode}) — Sumario de Aulas Seleccionadas
+          </h2>
+          <p className="print-sheet-subtitle text-slate-600">
+            {selectedEntries.length}{' '}
+            {selectedEntries.length === 1
+              ? 'aula seleccionada'
+              : 'aulas seleccionadas'}{' '}
+            · {totalOccupiedSlots} franjas ocupadas ({avgPct}% ocupación media) ·
+            Fuente: ehu.webuntis.com
+          </p>
         </div>
+        <div className="print-sheet-title text-right tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+          {dateHeader}
+        </div>
+      </div>
 
-        {/* Unified Custom Matrix */}
-        <table className="timetable-table w-full border-collapse table-fixed">
-          <thead>
-            <tr className="bg-slate-50">
+      {/* Unified Custom Matrix */}
+      <table className="timetable-table w-full border-collapse table-fixed">
+        <thead>
+          <tr className="bg-slate-50">
+            <th
+              rowSpan={2}
+              className={`timetable-room-col text-left font-semibold text-slate-700 ${
+                hasSpecialRoom ? 'timetable-room-col-wide' : ''
+              }`}
+            >
+              Aula / Bloque
+            </th>
+            <th
+              colSpan={TIME_SLOTS.length}
+              className="text-center font-semibold text-slate-700 tabular-nums"
+            >
+              {dateHeader}
+            </th>
+          </tr>
+          <tr className="bg-slate-50">
+            {TIME_SLOTS.map((slot) => (
               <th
-                rowSpan={2}
-                className={`timetable-room-col text-left font-semibold text-slate-700 ${
+                key={slot.index}
+                className="text-center tabular-nums leading-[1.15]"
+              >
+                <span className="block">{slot.hour}</span>
+                <span className="block">{slot.minute}</span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {selectedEntries.map(({ gridLabel, room }) => (
+            <tr key={room.name}>
+              <th
+                scope="row"
+                className={`timetable-room-col text-left tabular-nums font-medium text-slate-800 whitespace-nowrap ${
                   hasSpecialRoom ? 'timetable-room-col-wide' : ''
                 }`}
               >
-                Aula / Bloque
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="truncate">{room.name}</span>
+                  <span className="text-[0.8em] text-slate-500 font-normal shrink-0">
+                    {gridLabel}
+                  </span>
+                </div>
               </th>
-              <th
-                colSpan={TIME_SLOTS.length}
-                className="text-center font-semibold text-slate-700 font-mono tabular-nums"
-              >
-                {dateHeader}
-              </th>
-            </tr>
-            <tr className="bg-slate-50">
               {TIME_SLOTS.map((slot) => (
-                <th
+                <td
                   key={slot.index}
-                  className="text-center font-mono tabular-nums leading-[1.15]"
-                >
-                  <span className="block">{slot.hour}</span>
-                  <span className="block">{slot.minute}</span>
-                </th>
+                  className={`print-slot-cell ${renderSlotClass(
+                    room,
+                    slot.index
+                  )}`}
+                />
               ))}
             </tr>
-          </thead>
-          <tbody>
-            {selectedEntries.map(({ gridLabel, room }) => (
-              <tr key={room.name}>
-                <th
-                  scope="row"
-                  className={`timetable-room-col text-left font-mono tabular-nums font-medium text-slate-800 whitespace-nowrap ${
-                    hasSpecialRoom ? 'timetable-room-col-wide' : ''
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate">{room.name}</span>
-                    <span className="text-[7.5px] text-slate-500 font-normal shrink-0">
-                      {gridLabel}
-                    </span>
-                  </div>
-                </th>
-                {TIME_SLOTS.map((slot) => (
-                  <td
-                    key={slot.index}
-                    className={`h-[18px] ${renderSlotClass(room, slot.index)}`}
-                  />
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          ))}
+        </tbody>
+      </table>
 
-        <div className="mt-1.5 flex items-center justify-between text-[9px] text-slate-600">
-          <div className="flex items-center gap-4">
-            {normalizedSubject && (
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block w-3 h-2.5 border border-emerald-700 timetable-slot-subject-match" />
-                Asignatura: {subjectQuery}
-              </span>
-            )}
-            {normalizedTeacher && (
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block w-3 h-2.5 border border-blue-700 timetable-slot-teacher-match" />
-                Profesorado: {teacherQuery}
-              </span>
-            )}
+      <div className="print-sheet-subtitle mt-2 flex items-center justify-between text-slate-600">
+        <div className="flex items-center gap-4">
+          {normalizedSubject && (
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block w-3 h-2.5 border border-red-700 timetable-slot-occupied" />
-              Franja ocupada
+              <span className="inline-block w-3.5 h-3 border border-emerald-700 timetable-slot-subject-match" />
+              Asignatura: {subjectQuery}
             </span>
+          )}
+          {normalizedTeacher && (
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block w-3 h-2.5 bg-white border border-slate-400" />
-              Franja libre
+              <span className="inline-block w-3.5 h-3 border border-blue-700 timetable-slot-teacher-match" />
+              Profesorado: {teacherQuery}
             </span>
-          </div>
-          <span className="font-mono tabular-nums">
-            Sumario personalizado · Centro {SCHOOL_INFO.centerCode}
+          )}
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block w-3.5 h-3 border border-red-700 timetable-slot-occupied" />
+            Franja ocupada
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block w-3.5 h-3 bg-white border border-slate-400" />
+            Franja libre
           </span>
         </div>
+        <span className="tabular-nums">
+          Sumario personalizado · Centro {SCHOOL_INFO.centerCode}
+        </span>
+      </div>
+    </section>
+  );
 
-        {/* Optional Detailed Schedule Table per Selected Room */}
-        {config.includeDetails && (
-          <div className="mt-5 pt-3 border-t border-slate-300">
-            <h3 className="text-xs font-bold text-slate-900 mb-2">
-              Desglose horario de aulas seleccionadas ({dateHeader})
-            </h3>
-            <table className="w-full border-collapse text-[9px]">
-              <thead>
-                <tr className="bg-slate-100 text-slate-700">
-                  <th className="border border-slate-300 px-2 py-1 text-left w-[140px]">
-                    Aula
-                  </th>
-                  <th className="border border-slate-300 px-2 py-1 text-left w-[78px]">
-                    Horario
-                  </th>
-                  <th className="border border-slate-300 px-2 py-1 text-left">
-                    Asignatura / Actividad
-                  </th>
-                  <th className="border border-slate-300 px-2 py-1 text-left w-[170px]">
-                    Profesorado / Responsable
-                  </th>
-                  <th className="border border-slate-300 px-2 py-1 text-left w-[180px]">
-                    Grupo / Titulación
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {selectedEntries.flatMap(({ gridLabel, room }) => {
-                  const blocks = extractRoomDailyBlocks(room);
-                  if (blocks.length === 0) {
-                    return [
-                      <tr key={`${room.name}-free`}>
-                        <td className="border border-slate-300 px-2 py-1 font-mono font-medium text-slate-800">
-                          {room.name}{' '}
-                          <span className="text-slate-400">({gridLabel})</span>
-                        </td>
-                        <td
-                          colSpan={4}
-                          className="border border-slate-300 px-2 py-1 text-slate-500 italic"
-                        >
-                          Sin ocupación registrada en esta fecha (libre toda la jornada)
-                        </td>
-                      </tr>,
-                    ];
-                  }
-                  return blocks.map((blk, i) => (
-                    <tr key={`${room.name}-${blk.startLabel}-${i}`}>
-                      <td className="border border-slate-300 px-2 py-1 font-mono font-medium text-slate-800">
-                        {i === 0 ? (
-                          <>
-                            {room.name}{' '}
-                            <span className="text-slate-400">({gridLabel})</span>
-                          </>
-                        ) : (
-                          ''
-                        )}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1 font-mono tabular-nums text-slate-800 whitespace-nowrap">
-                        {blk.startLabel}–{blk.endLabel}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1 text-slate-900 font-medium">
-                        {blk.subject}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1 text-slate-700">
-                        {blk.teacher}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1 text-slate-600">
-                        {blk.group || blk.lessonType}
-                      </td>
-                    </tr>
-                  ));
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+  if (isPreview) {
+    return (
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 px-1 tabular-nums">
+          <span>
+            Sumario personalizado · {selectedEntries.length}{' '}
+            {selectedEntries.length === 1 ? 'aula' : 'aulas'}
+          </span>
+          <span>A4 horizontal</span>
+        </div>
+        <div className="print-preview-paper">{summarySection}</div>
+      </div>
+    );
+  }
+
+  return summarySection;
+}
+
+export function PrintSheet(props: PrintSheetProps) {
+  if (!props.config) return null;
+
+  return (
+    <div className="print-sheet-root hidden">
+      <PrintDocumentContent {...props} isPreview={false} />
     </div>
   );
 }
