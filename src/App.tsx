@@ -68,32 +68,10 @@ function detailMatchesTeacherQuery(
   );
 }
 
-function getInitialDateFromUrl(fallbackIso: string): string {
-  try {
-    const param = new URLSearchParams(window.location.search).get('date');
-    if (param && /^\d{4}-\d{2}-\d{2}$/.test(param)) {
-      const [y, m, d] = param.split('-').map(Number);
-      const dt = new Date(Date.UTC(y, m - 1, d));
-      if (
-        y >= 2020 &&
-        y <= 2035 &&
-        dt.getUTCFullYear() === y &&
-        dt.getUTCMonth() === m - 1 &&
-        dt.getUTCDate() === d
-      ) {
-        return param;
-      }
-    }
-  } catch {
-    // ignore URL errors
-  }
-  return fallbackIso;
-}
-
 export default function App() {
   const [todayIso, setTodayIso] = useState<string>(() => getTodayMadridISO());
   const [selectedDate, setSelectedDate] = useState<string>(() =>
-    getInitialDateFromUrl(getTodayMadridISO())
+    getTodayMadridISO()
   );
   const [activeGrid, setActiveGrid] = useState<ActiveGridFilter>('ALL');
   const [roomQuery, setRoomQuery] = useState<string>('');
@@ -125,15 +103,18 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null);
   const lastSyncMsRef = useRef<number>(0);
 
+  // Ensure any stale ?date= parameter in the URL is removed so reloads always start on today
   useEffect(() => {
     try {
       const url = new URL(window.location.href);
-      url.searchParams.set('date', selectedDate);
-      window.history.replaceState({}, '', url.toString());
+      if (url.searchParams.has('date')) {
+        url.searchParams.delete('date');
+        window.history.replaceState({}, '', url.toString());
+      }
     } catch {
       // ignore history errors
     }
-  }, [selectedDate]);
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -214,10 +195,18 @@ export default function App() {
 
   // Auto-recover whenever user returns to an idle tab or regains network connection
   useEffect(() => {
-    if (!autoRefresh) return;
-
     const triggerIfStale = () => {
       if (document.visibilityState === 'hidden') return;
+      setNowMinutes(getCurrentMadridMinutes());
+      const freshToday = getTodayMadridISO();
+      if (freshToday !== todayIso) {
+        setTodayIso(freshToday);
+        if (selectedDate === todayIso) {
+          setSelectedDate(freshToday);
+          return;
+        }
+      }
+      if (!autoRefresh) return;
       const elapsed = Date.now() - lastSyncMsRef.current;
       if (elapsed >= AUTO_REFRESH_INTERVAL_MS || errorMsg || timetable?.staleFallback) {
         fetchTimetable(selectedDate, true);
@@ -230,7 +219,7 @@ export default function App() {
       window.removeEventListener('online', triggerIfStale);
       document.removeEventListener('visibilitychange', triggerIfStale);
     };
-  }, [autoRefresh, selectedDate, fetchTimetable, errorMsg, timetable?.staleFallback]);
+  }, [autoRefresh, todayIso, selectedDate, fetchTimetable, errorMsg, timetable?.staleFallback]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -518,6 +507,9 @@ export default function App() {
               href="/"
               onClick={(e) => {
                 e.preventDefault();
+                const freshToday = getTodayMadridISO();
+                setTodayIso(freshToday);
+                setSelectedDate(freshToday);
                 setActiveGrid('ALL');
                 setRoomQuery('');
                 setSubjectQuery('');
