@@ -1,4 +1,5 @@
 export type PrintFontId = 'sans' | 'display' | 'mono' | 'serif' | 'arial';
+export type PrintOrientation = 'landscape' | 'portrait';
 
 export interface PrintFontOption {
   id: PrintFontId;
@@ -47,6 +48,7 @@ export const PRINT_FONT_OPTIONS: readonly PrintFontOption[] = [
 ] as const;
 
 export interface PrintStyleOptions {
+  orientation: PrintOrientation;
   fontId: PrintFontId;
   fontSizePt: number;
   cellHeightPx: number;
@@ -54,6 +56,7 @@ export interface PrintStyleOptions {
 }
 
 export const DEFAULT_PRINT_STYLE_OPTIONS: PrintStyleOptions = {
+  orientation: 'landscape',
   fontId: 'sans',
   fontSizePt: 9.5,
   cellHeightPx: 22,
@@ -61,6 +64,7 @@ export const DEFAULT_PRINT_STYLE_OPTIONS: PrintStyleOptions = {
 };
 
 const STORAGE_KEY = 'ing306_print_style_v1';
+const DYNAMIC_PAGE_STYLE_ID = 'eib-dynamic-print-page-style';
 
 export function getFontOption(fontId: PrintFontId): PrintFontOption {
   return (
@@ -74,6 +78,10 @@ export function loadPrintStyleOptions(): PrintStyleOptions {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PRINT_STYLE_OPTIONS;
     const parsed = JSON.parse(raw) as Partial<PrintStyleOptions>;
+    const orientation: PrintOrientation =
+      parsed.orientation === 'portrait' || parsed.orientation === 'landscape'
+        ? parsed.orientation
+        : DEFAULT_PRINT_STYLE_OPTIONS.orientation;
     const validFont = PRINT_FONT_OPTIONS.some((f) => f.id === parsed.fontId)
       ? (parsed.fontId as PrintFontId)
       : DEFAULT_PRINT_STYLE_OPTIONS.fontId;
@@ -97,6 +105,7 @@ export function loadPrintStyleOptions(): PrintStyleOptions {
         : DEFAULT_PRINT_STYLE_OPTIONS.roomColWidthPx;
 
     return {
+      orientation,
       fontId: validFont,
       fontSizePt,
       cellHeightPx,
@@ -144,4 +153,20 @@ export function applyPrintCssVariables(options: PrintStyleOptions): void {
   root.style.setProperty('--print-cell-height', `${options.cellHeightPx}px`);
   root.style.setProperty('--print-room-col-width', `${options.roomColWidthPx}px`);
   root.style.setProperty('--print-room-col-wide-width', `${wideColWidthPx}px`);
+
+  document.body.setAttribute('data-print-orientation', options.orientation);
+
+  let styleEl = document.getElementById(
+    DYNAMIC_PAGE_STYLE_ID
+  ) as HTMLStyleElement | null;
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = DYNAMIC_PAGE_STYLE_ID;
+    document.head.appendChild(styleEl);
+  }
+
+  styleEl.textContent =
+    options.orientation === 'portrait'
+      ? '@media print { @page { size: A4 portrait; margin: 7mm 6mm; } }'
+      : '@media print { @page { size: A4 landscape; margin: 8mm 10mm; } }';
 }

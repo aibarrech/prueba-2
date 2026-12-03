@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
+  ImageDown,
   Layers,
   Printer,
   RefreshCw,
@@ -28,6 +29,7 @@ import {
   savePrintStyleOptions,
   type PrintStyleOptions,
 } from './utils/printOptions';
+import { exportPrintJobAsImage } from './utils/exportImage';
 import {
   ALL_UNIQUE_ROOM_NAMES,
   ROOM_GROUPS,
@@ -283,6 +285,54 @@ export default function App() {
       pageBreak: true,
     });
   }, [timetable, executePrintJob]);
+
+  const executeDownloadImage = useCallback(
+    async (config: PrintJobConfig) => {
+      if (!timetable) return;
+      await exportPrintJobAsImage({
+        config,
+        grids: timetable.grids,
+        dateIso: timetable.date,
+        subjectQuery,
+        teacherQuery,
+        styleOptions: printStyleOptions,
+      });
+    },
+    [timetable, subjectQuery, teacherQuery, printStyleOptions]
+  );
+
+  const handleDownloadGridImage = useCallback(
+    (gridId: RoomGroupId) => {
+      return executeDownloadImage({
+        mode: 'buildings',
+        gridIds: [gridId],
+        pageBreak: false,
+      });
+    },
+    [executeDownloadImage]
+  );
+
+  const handleDownloadActiveGridImage = useCallback(() => {
+    if (!timetable) return;
+    const gridIds =
+      activeGrid === 'ALL'
+        ? timetable.grids.map((g) => g.id)
+        : [activeGrid];
+    return executeDownloadImage({
+      mode: 'buildings',
+      gridIds,
+      pageBreak: gridIds.length > 1,
+    });
+  }, [timetable, activeGrid, executeDownloadImage]);
+
+  const handleDownloadAllImage = useCallback(() => {
+    if (!timetable) return;
+    return executeDownloadImage({
+      mode: 'buildings',
+      gridIds: timetable.grids.map((g) => g.id),
+      pageBreak: true,
+    });
+  }, [timetable, executeDownloadImage]);
 
   const weekDays = useMemo(() => {
     const strip = getWeekStrip(selectedDate);
@@ -546,7 +596,17 @@ export default function App() {
               })}
             </nav>
 
-            <div className="flex items-center shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleDownloadAllImage}
+                disabled={!timetable || isLoading}
+                title="Descargar todos los módulos en imagen PNG"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ImageDown className="w-3.5 h-3.5 text-slate-500" />
+                <span className="hidden sm:inline">Descargar imagen</span>
+              </button>
               <button
                 type="button"
                 onClick={handlePrintAll}
@@ -983,6 +1043,27 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                 <button
                   type="button"
+                  onClick={handleDownloadActiveGridImage}
+                  disabled={!timetable || isLoading}
+                  title={
+                    activeGrid === 'ALL'
+                      ? 'Descargar todos los módulos visibles en imagen PNG'
+                      : 'Descargar el módulo actual en imagen PNG'
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <ImageDown className="w-3.5 h-3.5 text-slate-600" />
+                  <span>
+                    {activeGrid === 'ALL'
+                      ? 'Imagen (todos)'
+                      : `Imagen (${
+                          ROOM_GROUPS.find((g) => g.id === activeGrid)
+                            ?.shortLabel ?? 'módulo'
+                        })`}
+                  </span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => openPrintModal('buildings')}
                   disabled={!timetable || isLoading}
                   className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
@@ -1008,6 +1089,54 @@ export default function App() {
                   <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
                   <span>Formato impresión</span>
                 </button>
+                <div
+                  role="group"
+                  aria-label="Orientación de impresión"
+                  className="inline-flex items-center p-0.5 bg-white border border-slate-200 rounded-xl"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPrintStyleOptions((prev) => ({
+                        ...prev,
+                        orientation: 'landscape',
+                      }))
+                    }
+                    title="Imprimir y descargar en A4 horizontal"
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                      printStyleOptions.orientation === 'landscape'
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="inline-block w-3 h-2 border-[1.5px] border-current rounded-[2px]"
+                    />
+                    <span>Horizontal</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPrintStyleOptions((prev) => ({
+                        ...prev,
+                        orientation: 'portrait',
+                      }))
+                    }
+                    title="Imprimir y descargar en A4 vertical ajustado a la hoja"
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                      printStyleOptions.orientation === 'portrait'
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="inline-block w-2 h-3 border-[1.5px] border-current rounded-[2px]"
+                    />
+                    <span>Vertical</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1086,6 +1215,7 @@ export default function App() {
                     onSelectSubject={setSubjectQuery}
                     onSelectTeacher={setTeacherQuery}
                     onPrintGrid={handlePrintGrid}
+                    onDownloadImage={handleDownloadGridImage}
                   />
                 ))}
               </div>
@@ -1130,8 +1260,11 @@ export default function App() {
               {SCHOOL_INFO.centerCode})
             </span>
             <span>
-              Sincronización en vivo con ehu.webuntis.com · Impresión en A4
-              horizontal
+              Sincronización en vivo con ehu.webuntis.com · Impresión en A4 (
+              {printStyleOptions.orientation === 'portrait'
+                ? 'vertical'
+                : 'horizontal'}
+              )
             </span>
           </div>
         </footer>
@@ -1150,10 +1283,14 @@ export default function App() {
           subjectQuery={subjectQuery}
           teacherQuery={teacherQuery}
           onExecutePrint={executePrintJob}
+          onDownloadImage={(cfg) => {
+            setPrintModalOpen(false);
+            void executeDownloadImage(cfg);
+          }}
         />
       )}
 
-      {/* Dedicated A4 Landscape Print Sheet */}
+      {/* Dedicated A4 Print Sheet */}
       {timetable && (
         <PrintSheet
           config={printJob}
@@ -1161,6 +1298,7 @@ export default function App() {
           dateIso={timetable.date}
           subjectQuery={subjectQuery}
           teacherQuery={teacherQuery}
+          orientation={printStyleOptions.orientation}
         />
       )}
     </>

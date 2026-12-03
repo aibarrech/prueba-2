@@ -6,6 +6,7 @@ import {
   type RoomDaySchedule,
 } from '../data/roomGroups';
 import { formatWebUntisDayHeader, normalizeSearchText } from '../utils/dateUtils';
+import type { PrintOrientation } from '../utils/printOptions';
 import type { PrintJobConfig } from './PrintCenterModal';
 
 interface PrintSheetProps {
@@ -14,6 +15,7 @@ interface PrintSheetProps {
   dateIso: string;
   subjectQuery: string;
   teacherQuery: string;
+  orientation?: PrintOrientation;
 }
 
 function detailMatchesTeacher(
@@ -52,10 +54,16 @@ export function PrintDocumentContent({
   dateIso,
   subjectQuery,
   teacherQuery,
+  orientation = 'landscape',
   isPreview = false,
 }: PrintDocumentContentProps) {
   if (!config) return null;
 
+  const isPortrait = orientation === 'portrait';
+  const paperClass = isPortrait
+    ? 'print-preview-paper-portrait'
+    : 'print-preview-paper';
+  const orientationBadge = isPortrait ? 'A4 vertical' : 'A4 horizontal';
   const dateHeader = formatWebUntisDayHeader(dateIso);
   const normalizedSubject = normalizeSearchText(subjectQuery);
   const normalizedTeacher = normalizeSearchText(teacherQuery);
@@ -145,27 +153,61 @@ export function PrintDocumentContent({
               </tr>
             </thead>
             <tbody>
-              {grid.rooms.map((room) => (
-                <tr key={`${grid.id}-${room.name}`}>
-                  <th
-                    scope="row"
-                    className={`timetable-room-col text-left tabular-nums font-medium text-slate-800 whitespace-nowrap ${
-                      grid.isSpecial ? 'timetable-room-col-wide' : ''
-                    }`}
-                  >
-                    {room.name}
-                  </th>
-                  {TIME_SLOTS.map((slot) => (
-                    <td
-                      key={slot.index}
-                      className={`print-slot-cell ${renderSlotClass(
-                        room,
-                        slot.index
-                      )}`}
-                    />
-                  ))}
-                </tr>
-              ))}
+              {grid.rooms.flatMap((room, roomIdx) => {
+                const shouldRepeatHeader =
+                  grid.id === 'modulo-i' &&
+                  room.name === 'P3I9A_B63' &&
+                  roomIdx < grid.rooms.length - 1;
+
+                const rowEl = (
+                  <tr key={`${grid.id}-${room.name}`}>
+                    <th
+                      scope="row"
+                      className={`timetable-room-col text-left tabular-nums font-medium text-slate-800 whitespace-nowrap ${
+                        grid.isSpecial ? 'timetable-room-col-wide' : ''
+                      }`}
+                    >
+                      {room.name}
+                    </th>
+                    {TIME_SLOTS.map((slot) => (
+                      <td
+                        key={slot.index}
+                        className={`print-slot-cell ${renderSlotClass(
+                          room,
+                          slot.index
+                        )}`}
+                      />
+                    ))}
+                  </tr>
+                );
+
+                if (!shouldRepeatHeader) return [rowEl];
+
+                const midHeaderEl = (
+                  <tr key={`${grid.id}-mid-header`} className="bg-slate-50">
+                    <th
+                      scope="col"
+                      className={`timetable-room-col text-left font-semibold text-slate-700 ${
+                        grid.isSpecial ? 'timetable-room-col-wide' : ''
+                      }`}
+                    >
+                      {grid.isSpecial ? 'Espacios' : 'Aulas'}
+                    </th>
+                    {TIME_SLOTS.map((slot) => (
+                      <th
+                        key={`mid-${slot.index}`}
+                        scope="col"
+                        className="text-center tabular-nums leading-[1.15]"
+                      >
+                        <span className="block">{slot.hour}</span>
+                        <span className="block">{slot.minute}</span>
+                      </th>
+                    ))}
+                  </tr>
+                );
+
+                return [rowEl, midHeaderEl];
+              })}
             </tbody>
           </table>
 
@@ -210,9 +252,9 @@ export function PrintDocumentContent({
                   <span>
                     Página {idx + 1} de {targetGrids.length} · {grid.title}
                   </span>
-                  <span>A4 horizontal</span>
+                  <span>{orientationBadge}</span>
                 </div>
-                <div className="print-preview-paper">
+                <div className={paperClass}>
                   {renderGridSection(grid, idx)}
                 </div>
               </div>
@@ -229,9 +271,9 @@ export function PrintDocumentContent({
               {targetGrids.length === 1 ? 'bloque' : 'bloques'} sin salto de
               página
             </span>
-            <span>A4 horizontal</span>
+            <span>{orientationBadge}</span>
           </div>
-          <div className="print-preview-paper">
+          <div className={paperClass}>
             {targetGrids.map((grid, idx) => renderGridSection(grid, idx))}
           </div>
         </div>
@@ -394,9 +436,9 @@ export function PrintDocumentContent({
             Sumario personalizado · {selectedEntries.length}{' '}
             {selectedEntries.length === 1 ? 'aula' : 'aulas'}
           </span>
-          <span>A4 horizontal</span>
+          <span>{orientationBadge}</span>
         </div>
-        <div className="print-preview-paper">{summarySection}</div>
+        <div className={paperClass}>{summarySection}</div>
       </div>
     );
   }

@@ -5,6 +5,7 @@ import {
   Clock,
   GraduationCap,
   Highlighter,
+  ImageDown,
   Printer,
   User,
   Users,
@@ -35,6 +36,7 @@ interface TimetableGridProps {
   onSelectSubject: (subjectName: string) => void;
   onSelectTeacher: (teacherName: string) => void;
   onPrintGrid: (gridId: RoomGroupId) => void;
+  onDownloadImage: (gridId: RoomGroupId) => void | Promise<void>;
 }
 
 interface SelectedCell {
@@ -121,6 +123,7 @@ export function TimetableGrid({
   onSelectSubject,
   onSelectTeacher,
   onPrintGrid,
+  onDownloadImage,
 }: TimetableGridProps) {
   const normalizedSubject = useMemo(
     () => normalizeSearchText(subjectQuery),
@@ -139,6 +142,7 @@ export function TimetableGrid({
     useState<TeacherScheduleResponse | null>(null);
   const [teacherLoading, setTeacherLoading] = useState(false);
   const [teacherError, setTeacherError] = useState<string | null>(null);
+  const [downloadingImage, setDownloadingImage] = useState(false);
 
   useEffect(() => {
     setSelectedCell(null);
@@ -302,14 +306,35 @@ export function TimetableGrid({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onPrintGrid(grid.id)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 hover:border-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Printer className="w-3.5 h-3.5 text-slate-500" />
-          <span>Imprimir cuadrícula</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={downloadingImage}
+            onClick={async () => {
+              setDownloadingImage(true);
+              try {
+                await onDownloadImage(grid.id);
+              } finally {
+                window.setTimeout(() => setDownloadingImage(false), 600);
+              }
+            }}
+            title={`Descargar ${grid.title} como imagen PNG`}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 hover:border-slate-400 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ImageDown className="w-3.5 h-3.5 text-slate-600" />
+            <span>
+              {downloadingImage ? 'Descargando...' : 'Descargar imagen'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onPrintGrid(grid.id)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 hover:border-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5 text-slate-500" />
+            <span>Imprimir cuadrícula</span>
+          </button>
+        </div>
       </div>
 
       {/* Smoothly Expanding Cell & Teacher Inspector Drawer */}
@@ -767,10 +792,14 @@ export function TimetableGrid({
           </thead>
 
           <tbody>
-            {grid.rooms.map((room) => {
+            {grid.rooms.flatMap((room, roomIdx) => {
               const isRowActive = selectedCell?.room.name === room.name;
+              const shouldRepeatHeader =
+                grid.id === 'modulo-i' &&
+                room.name === 'P3I9A_B63' &&
+                roomIdx < grid.rooms.length - 1;
 
-              return (
+              const rowEl = (
                 <tr
                   key={`${grid.id}-${room.name}`}
                   className={`group transition-colors ${
@@ -873,6 +902,50 @@ export function TimetableGrid({
                   })}
                 </tr>
               );
+
+              if (!shouldRepeatHeader) return [rowEl];
+
+              const midHeaderEl = (
+                <tr
+                  key={`${grid.id}-mid-header`}
+                  aria-hidden="true"
+                  className="bg-slate-50/95"
+                >
+                  <th
+                    scope="col"
+                    className={`timetable-room-col sticky left-0 z-10 ${roomColWidthClass} bg-slate-50 border-r border-b border-t border-slate-300 px-3 py-1 text-left text-xs font-semibold text-slate-700`}
+                  >
+                    Aulas
+                  </th>
+                  {TIME_SLOTS.map((slot) => {
+                    const isNow = currentSlotIndex === slot.index;
+                    const isHighlighted = highlightedSlotIndex === slot.index;
+                    const isFullHour = slot.minute === '00';
+                    return (
+                      <th
+                        key={`mid-${slot.index}`}
+                        scope="col"
+                        className={`border-b border-t border-r last:border-r-0 border-slate-300 py-1 text-center font-mono tabular-nums leading-[1.15] select-none ${
+                          isHighlighted
+                            ? 'bg-emerald-50 text-emerald-900 font-semibold'
+                            : isNow
+                              ? 'bg-amber-50 text-amber-900 font-semibold'
+                              : isFullHour
+                                ? 'text-slate-800 font-semibold'
+                                : 'text-slate-400 font-normal'
+                        }`}
+                      >
+                        <span className="block text-[10.5px]">{slot.hour}</span>
+                        <span className="block text-[10px]">
+                          {slot.minute}
+                        </span>
+                      </th>
+                    );
+                  })}
+                </tr>
+              );
+
+              return [rowEl, midHeaderEl];
             })}
           </tbody>
         </table>

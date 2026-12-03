@@ -56,7 +56,7 @@
   font-family: Georgia, "Times New Roman", Times, serif;
 }
 
-/* Faithful A4 Landscape Print Preview Stage inside PrintCenterModal */
+/* Faithful A4 Landscape / Portrait Print Preview Stage inside PrintCenterModal */
 .print-preview-stage {
   font-family: var(--print-font-family);
   color: #0f172a;
@@ -68,6 +68,17 @@
   border: 1px solid #cbd5e1;
   border-radius: 4px;
   padding: 24px 28px;
+  box-shadow:
+    0 10px 25px -8px rgba(15, 23, 42, 0.16),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+.print-preview-paper-portrait {
+  width: 720px;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 18px 18px;
   box-shadow:
     0 10px 25px -8px rgba(15, 23, 42, 0.16),
     0 2px 6px rgba(15, 23, 42, 0.06);
@@ -136,6 +147,36 @@
 
 .print-preview-stage .print-slot-cell {
   height: var(--print-cell-height);
+}
+
+/* Compact A4 Portrait fitting in live preview */
+.print-preview-paper-portrait .print-sheet-title {
+  font-size: min(var(--print-title-size), 11pt);
+}
+
+.print-preview-paper-portrait .print-sheet-subtitle {
+  font-size: min(var(--print-subtitle-size), 8pt);
+}
+
+.print-preview-paper-portrait .timetable-table {
+  font-size: min(var(--print-time-size), 7pt);
+}
+
+.print-preview-paper-portrait .timetable-table th,
+.print-preview-paper-portrait .timetable-table td {
+  padding: 1.5px 0.5px;
+}
+
+.print-preview-paper-portrait .timetable-room-col {
+  width: min(var(--print-room-col-width), 88px);
+  padding-left: 4px;
+  padding-right: 4px;
+  font-size: min(var(--print-font-size), 8pt);
+}
+
+.print-preview-paper-portrait .timetable-room-col-wide {
+  width: min(var(--print-room-col-wide-width), 124px);
+  font-size: min(var(--print-font-size), 7.5pt);
 }
 
 .print-preview-stage .timetable-slot-occupied {
@@ -261,6 +302,8 @@
     padding-right: 6px !important;
     font-family: var(--print-font-family) !important;
     font-size: var(--print-font-size) !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
   }
 
   .printable-grid[data-grid-id="especiales"] .timetable-room-col,
@@ -271,6 +314,41 @@
 
   .print-slot-cell {
     height: var(--print-cell-height) !important;
+  }
+
+  /* Precision A4 Portrait Print Layout: fits all 26 time columns + room codes cleanly on vertical paper */
+  body[data-print-orientation="portrait"] .print-sheet-title {
+    font-size: min(var(--print-title-size), 10.5pt) !important;
+  }
+
+  body[data-print-orientation="portrait"] .print-sheet-subtitle {
+    font-size: min(var(--print-subtitle-size), 7.5pt) !important;
+  }
+
+  body[data-print-orientation="portrait"] .timetable-table {
+    font-size: min(var(--print-time-size), 6.5pt) !important;
+  }
+
+  body[data-print-orientation="portrait"] .timetable-table th,
+  body[data-print-orientation="portrait"] .timetable-table td {
+    padding: 1.5px 0.5px !important;
+  }
+
+  body[data-print-orientation="portrait"] .timetable-room-col {
+    width: min(var(--print-room-col-width), 82px) !important;
+    padding-left: 3px !important;
+    padding-right: 3px !important;
+    font-size: min(var(--print-font-size), 7.5pt) !important;
+  }
+
+  body[data-print-orientation="portrait"] .printable-grid[data-grid-id="especiales"] .timetable-room-col,
+  body[data-print-orientation="portrait"] .timetable-room-col-wide {
+    width: min(var(--print-room-col-wide-width), 114px) !important;
+    font-size: min(var(--print-font-size), 7pt) !important;
+  }
+
+  body[data-print-orientation="portrait"] .print-slot-cell {
+    height: min(var(--print-cell-height), 22px) !important;
   }
 
   .timetable-slot-occupied {

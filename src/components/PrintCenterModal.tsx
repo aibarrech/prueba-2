@@ -2,6 +2,7 @@ import {
   CheckSquare,
   Eye,
   FileSpreadsheet,
+  ImageDown,
   Layers,
   Printer,
   RotateCcw,
@@ -45,6 +46,7 @@ interface PrintCenterModalProps {
   subjectQuery?: string;
   teacherQuery?: string;
   onExecutePrint: (config: PrintJobConfig) => void;
+  onDownloadImage: (config: PrintJobConfig) => void;
 }
 
 const FONT_SIZE_PRESETS = [
@@ -85,6 +87,7 @@ export function PrintCenterModal({
   subjectQuery = '',
   teacherQuery = '',
   onExecutePrint,
+  onDownloadImage,
 }: PrintCenterModalProps) {
   const [activeTab, setActiveTab] = useState<PrintModalTab>(initialTab);
   const [lastContentTab, setLastContentTab] = useState<'buildings' | 'summary'>(
@@ -284,6 +287,23 @@ export function PrintCenterModal({
     });
   };
 
+  const handleDownloadBuildings = () => {
+    if (selectedGrids.length === 0) return;
+    onDownloadImage({
+      mode: 'buildings',
+      gridIds: orderedSelectedGridIds,
+      pageBreak,
+    });
+  };
+
+  const handleDownloadSummary = () => {
+    if (selectedRooms.size === 0) return;
+    onDownloadImage({
+      mode: 'custom-summary',
+      roomNames: orderedSelectedRoomNames,
+    });
+  };
+
   const effectivePrintTarget =
     activeTab === 'style' ? lastContentTab : activeTab;
 
@@ -312,9 +332,9 @@ export function PrintCenterModal({
               Centro de impresión · {dateHeader}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Elige bloques o aulas concretas y personaliza tipografía, tamaño
-              de letra y altura de los cuadros antes de imprimir en A4
-              horizontal.
+              Elige bloques o aulas concretas y personaliza orientación
+              (horizontal o vertical), tipografía, tamaño de letra y altura de
+              los cuadros antes de imprimir o descargar como imagen.
             </p>
           </div>
           <button
@@ -327,9 +347,9 @@ export function PrintCenterModal({
           </button>
         </div>
 
-        {/* 3 Mode Tabs */}
-        <div className="px-6 pt-3.5 pb-3 border-b border-slate-100 bg-slate-50/70">
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-200/70 rounded-xl">
+        {/* 3 Mode Tabs + Quick Orientation Switch */}
+        <div className="px-6 pt-3.5 pb-3 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-200/70 rounded-xl flex-1">
             <button
               type="button"
               onClick={() => switchTab('buildings')}
@@ -365,6 +385,55 @@ export function PrintCenterModal({
             >
               <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
               <span>Formato y tamaño</span>
+            </button>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Orientación de página"
+            className="inline-flex items-center p-1 bg-slate-200/70 rounded-xl shrink-0 self-start sm:self-auto"
+          >
+            <button
+              type="button"
+              onClick={() =>
+                onStyleOptionsChange({
+                  ...styleOptions,
+                  orientation: 'landscape',
+                })
+              }
+              title="Impresión y descarga en formato horizontal"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                styleOptions.orientation === 'landscape'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="inline-block w-3.5 h-2.5 border-[1.5px] border-current rounded-[2px]"
+              />
+              <span>Horizontal</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onStyleOptionsChange({
+                  ...styleOptions,
+                  orientation: 'portrait',
+                })
+              }
+              title="Impresión y descarga en formato vertical ajustado al A4"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                styleOptions.orientation === 'portrait'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="inline-block w-2.5 h-3.5 border-[1.5px] border-current rounded-[2px]"
+              />
+              <span>Vertical</span>
             </button>
           </div>
         </div>
@@ -407,17 +476,19 @@ export function PrintCenterModal({
                       ? Math.round((g.occupiedSlots / g.totalSlots) * 100)
                       : 0;
                   return (
-                    <button
+                    <div
                       key={g.id}
-                      type="button"
-                      onClick={() => toggleGrid(g.id)}
-                      className={`w-full px-4 py-3 rounded-xl border text-left flex items-center justify-between gap-4 transition-colors cursor-pointer ${
+                      className={`w-full px-4 py-3 rounded-xl border flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-colors ${
                         checked
                           ? 'bg-red-50/40 border-red-300 text-slate-900'
                           : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
                       }`}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleGrid(g.id)}
+                        className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
+                      >
                         {checked ? (
                           <CheckSquare className="w-4 h-4 text-red-600 shrink-0" />
                         ) : (
@@ -432,8 +503,9 @@ export function PrintCenterModal({
                             {g.isSpecial ? 'espacios' : 'aulas'}
                           </div>
                         </div>
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
+                      </button>
+
+                      <div className="flex items-center gap-3 shrink-0 ml-auto">
                         <div className="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden hidden sm:block">
                           <div
                             className="h-full bg-red-600 rounded-full"
@@ -443,8 +515,23 @@ export function PrintCenterModal({
                         <span className="text-xs font-mono tabular-nums text-slate-600 w-10 text-right">
                           {pct}%
                         </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onDownloadImage({
+                              mode: 'buildings',
+                              gridIds: [g.id],
+                              pageBreak: false,
+                            })
+                          }
+                          title={`Descargar ${g.title} como imagen PNG`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 hover:border-slate-300 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <ImageDown className="w-3.5 h-3.5 text-slate-600" />
+                          <span>Imagen</span>
+                        </button>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -452,7 +539,10 @@ export function PrintCenterModal({
               <label className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100 cursor-pointer">
                 <div>
                   <span className="text-xs font-medium text-slate-800 block">
-                    Un bloque por página A4 horizontal
+                    Un bloque por página A4{' '}
+                    {styleOptions.orientation === 'portrait'
+                      ? 'vertical'
+                      : 'horizontal'}
                   </span>
                   <span className="text-[11px] text-slate-500">
                     Desactívalo si prefieres agrupar bloques pequeños en la misma
@@ -599,8 +689,70 @@ export function PrintCenterModal({
 
           {activeTab === 'style' && (
             <div className="grid grid-cols-1 lg:grid-cols-[330px_1fr] gap-5 items-start">
-              {/* Left Column: Typography & Sizing Controls */}
+              {/* Left Column: Orientation, Typography & Sizing Controls */}
               <div className="space-y-4">
+                {/* Orientation Selector */}
+                <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-slate-800">
+                      Orientación de la hoja
+                    </label>
+                    <span className="font-mono text-[11px] font-semibold text-red-700">
+                      {styleOptions.orientation === 'portrait'
+                        ? 'A4 vertical'
+                        : 'A4 horizontal'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onStyleOptionsChange({
+                          ...styleOptions,
+                          orientation: 'landscape',
+                        })
+                      }
+                      className={`px-3 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                        styleOptions.orientation === 'landscape'
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="inline-block w-3.5 h-2.5 border-[1.5px] border-current rounded-[2px]"
+                      />
+                      <span>Horizontal</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onStyleOptionsChange({
+                          ...styleOptions,
+                          orientation: 'portrait',
+                        })
+                      }
+                      className={`px-3 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                        styleOptions.orientation === 'portrait'
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="inline-block w-2.5 h-3.5 border-[1.5px] border-current rounded-[2px]"
+                      />
+                      <span>Vertical</span>
+                    </button>
+                  </div>
+                  {styleOptions.orientation === 'portrait' && (
+                    <p className="text-[11px] text-slate-500 leading-snug">
+                      Ajusta automáticamente las 26 franjas y códigos de aula
+                      para que entren completos en una hoja A4 vertical.
+                    </p>
+                  )}
+                </div>
+
                 {/* Font Family Selector */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -900,6 +1052,7 @@ export function PrintCenterModal({
                         dateIso={dateIso}
                         subjectQuery={subjectQuery}
                         teacherQuery={teacherQuery}
+                        orientation={styleOptions.orientation}
                         isPreview
                       />
                     </div>
@@ -969,12 +1122,15 @@ export function PrintCenterModal({
               onClick={() => switchTab('style')}
               className="text-slate-600 hover:text-slate-900 underline-offset-2 hover:underline cursor-pointer"
             >
-              {activeFontOption.label} · {styleOptions.fontSizePt}pt · Cuadros{' '}
+              {styleOptions.orientation === 'portrait'
+                ? 'A4 vertical'
+                : 'A4 horizontal'}{' '}
+              · {activeFontOption.label} · {styleOptions.fontSizePt}pt · Cuadros{' '}
               {styleOptions.cellHeightPx}px
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onClose}
@@ -984,30 +1140,52 @@ export function PrintCenterModal({
             </button>
 
             {effectivePrintTarget === 'buildings' ? (
-              <button
-                type="button"
-                onClick={handlePrintBuildings}
-                disabled={selectedGrids.length === 0}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>
-                  Imprimir{' '}
-                  {selectedGrids.length === 1
-                    ? '1 bloque'
-                    : `${selectedGrids.length} bloques`}
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleDownloadBuildings}
+                  disabled={selectedGrids.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <ImageDown className="w-3.5 h-3.5" />
+                  <span>Descargar imagen</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintBuildings}
+                  disabled={selectedGrids.length === 0}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>
+                    Imprimir{' '}
+                    {selectedGrids.length === 1
+                      ? '1 bloque'
+                      : `${selectedGrids.length} bloques`}
+                  </span>
+                </button>
+              </>
             ) : (
-              <button
-                type="button"
-                onClick={handlePrintSummary}
-                disabled={selectedRooms.size === 0}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Imprimir sumario ({selectedRooms.size})</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleDownloadSummary}
+                  disabled={selectedRooms.size === 0}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <ImageDown className="w-3.5 h-3.5" />
+                  <span>Descargar imagen</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintSummary}
+                  disabled={selectedRooms.size === 0}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Imprimir sumario ({selectedRooms.size})</span>
+                </button>
+              </>
             )}
           </div>
         </div>
